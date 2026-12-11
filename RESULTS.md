@@ -1,71 +1,71 @@
-# Results Summary
+# Results
 
-Full tables are in `results/tables.md`. Figures are in `results/`. Everything is mean ± std over 3 seeds. Return = listens minus skips per session.
+Return is listens minus skips per session. Numbers are the mean ± std over 3 seeds, and every agent trained for 30,000 episodes. The full tables are in `results/tables.md` and the figures are in `results/`.
 
-## Headline
+## Main results
 
-1. **On the default listener, none of the three RL agents beat random play.** Q-learning 14.4, SARSA 14.8, DQN 14.7 vs random 14.8. The simple genre rule got 15.8, and the oracle that sees the hidden listener got 17.8.
-2. **When fatigue matters much more (strong-fatigue listener), DQN does learn.** DQN 0.77 ± 0.03 vs genre rule 0.35, random 0.15, oracle-diverse reference 0.49. Q-learning and SARSA stayed noisy and near random.
-3. **The environment itself works.** Greedy play by true taste is worse than random on the default listener (14.3 vs 14.8), and avoiding repeats beats both. For the no-fatigue listener the order flips (greedy 29.2 > diverse 28.2). So fatigue creates a real sequential tradeoff.
+On the default listener, none of the agents reliably beat the genre rule. DQN came closest at 16.0 ± 0.9, against 15.8 for the rule and 14.8 for random play. Q-learning got 15.0, about the same as random, and SARSA got 14.0, a little worse. The diverse oracle, which can see the listener's hidden taste, got 17.8.
 
-The oracles are reference points, not true upper bounds. They are heuristics with access to hidden information (DQN beat one of them in the strong-fatigue setting).
+The strong-fatigue listener went better. DQN scored 0.89 ± 0.06 and Q-learning 0.66 ± 0.06, compared to 0.35 for the genre rule and 0.15 for random. Both also beat the diverse oracle (0.49). SARSA averaged 0.40, but its three seeds were 0.73, -0.09 and 0.57, so I wouldn't read much into that average.
+
+The simulator does create the tradeoff I wanted. Always playing the track the listener likes most is worse than random on the default listener (14.3 vs 14.8), because the similar tracks tire them out. With a repetition-tolerant listener, who doesn't get tired, that same strategy is the best one (29.2, vs 28.2 for the diverse oracle).
+
+The oracles are hand-written rules, so an agent can beat them.
 
 ## Failure mode (requirement 13)
 
-**What failed:** agents trained on the default listener learned nothing useful. Their return matched random, and the training curves (`fig3_learning_curves.png`) are flat.
+The agents barely learned anything on the default listener. DQN's lead over the genre rule is 0.2, which is smaller than the 0.9 spread between its own seeds. The training curves (`fig3_learning_curves.png`) only go from about 14.9 to 15.7 for DQN and 13.8 to 14.4 for the tabular agents, and some of that is just exploration dropping off.
 
-**Technical explanation (supported by evidence, not fully proven):** the difference between good and bad play is tiny compared with the noise in the reward.
-- The genre rule beats random by 0.8 return per session, but a single session's return varies with a std of about 9.5. The effect is about 0.08 standard deviations. A skip is a coin flip with only a ~15% base rate, so each step carries very little information.
-- The taste estimate is weak. About 85% of tracks are listened to, so it mostly averages "what was played", not what the listener likes.
-- Lowering the discount factor (gamma 0.5 and 0.8) did not fix it (Table 6), so discounting was not the main problem.
-- Making the effect bigger did help DQN (Table 7). DQN learned with about a third as many training steps as in the default setting (sessions are shorter), so the amount of data was not the bottleneck. Signal strength was.
+I think the problem is that good and bad choices look almost the same through the noise. The genre rule beats random by 0.8 per session, but one session's return has a std of about 9.5, so the gap is about 0.08 standard deviations. Only about 15% of tracks get skipped, so each step tells the agent very little. The taste estimate has the same problem: since about 85% of tracks get a listen, it mostly averages whatever was played.
 
-**Still unexplained:** why the tabular agents stay noisy even in the strong-fatigue setting. A likely cause is the coarse state (36 states) and the 9-group action abstraction, but we did not test that.
+Two results support this. Changing gamma to 0.5 or 0.8 didn't fix it (Table 6). Making fatigue stronger did help (Table 7), even though those sessions are about a third as long and give the agent fewer steps to learn from.
 
-**Other observation:** the naive taste-estimate heuristic (11.5) was worse than random. Our guess is that choosing tracks close to the taste estimate picks tracks that sound like recent ones, which raises fatigue. We did not test this directly.
+Training longer helped some. I started with 5,000 episodes for the tabular agents and 3,000 for DQN. At 30,000, DQN went from 14.8 to 16.0 on the default listener, and Q-learning went from 0.29 ± 0.47 to 0.66 ± 0.06 on the strong-fatigue one.
 
-## Controlled experiments
+I don't know why SARSA is still so noisy with strong fatigue. It could be the small state space (36 states and 9 actions), or that SARSA's updates include its own random exploration. I didn't test either one.
 
-| Experiment | Finding |
+The naive taste heuristic was also worse than random (11.5). My guess is that it keeps picking songs close to what just played, which builds fatigue, but I didn't test that.
+
+## Experiments
+
+| Experiment | What happened |
 |---|---|
-| Exploration (epsilon-greedy vs softmax) | No clear winner. Softmax was higher for Q-learning (15.4 vs 14.4) and SARSA (15.2 vs 14.8), lower for DQN (13.4 vs 14.7), but differences are within about 1 to 2 std with 3 seeds. |
-| Reward design (skip-only vs + session bonus) | The bonus did not help. All three methods were the same or slightly worse (Q 13.4 vs 14.4, DQN 13.1 vs 14.7). |
-| Discount factor (0.5, 0.8, 0.95) | No consistent trend. Everything stays near random. |
-| Environment difficulty (strong fatigue) | DQN learns clearly. Tabular agents do not reliably. |
-| Unseen listeners (train on default, test on novelty-seeking and repetition-tolerant) | Agents were about equal to random on both, same as on the default listener. Since they had not learned anything useful, this test shows no transfer finding. We did not test the strong-fatigue DQN on unseen listeners. |
+| Session bonus vs skip-only reward | No consistent effect. SARSA went from 14.0 to 14.8 and DQN from 16.0 to 16.3, but Q-learning dropped from 15.0 to 14.6. |
+| Gamma of 0.5, 0.8, 0.95 | No clear trend. Q-learning got 14.0, 14.2 and 15.0. SARSA stayed around 14.0. DQN got 16.3 at 0.8 and 16.0 at 0.95 (I didn't run it at 0.5). |
+| Strong fatigue | DQN and Q-learning beat random and the genre rule. SARSA depended on the seed. |
+| Unseen listeners | Mostly close to random. On novelty-seeking, DQN got 3.09, vs 3.05 for the genre rule and 2.78 for random. On repetition-tolerant, all the agents were between 26.7 and 26.9, vs 26.8 for random. They hadn't learned much to begin with, so this doesn't say much about transfer. I didn't try the strong-fatigue agents on other listeners. |
 
 ## Requirement checklist
 
 | # | Requirement | Where |
 |---|---|---|
 | 1 | RL formulation | README, "Problem setup" |
-| 2 | Why RL | Proposal; README; failure mode shows how hard the signal is |
+| 2 | Why RL | Proposal, README, failure mode section above |
 | 3 | Environment | `listening_env.py`, `catalog.py` |
-| 4 | Baselines | `baselines.py` (random, genre rule, naive taste estimate; oracles as references) |
+| 4 | Baselines | `baselines.py` (random, genre rule, naive taste estimate, plus the oracles for reference) |
 | 5 | Two foundational methods | Q-learning and SARSA, `agents.py` |
 | 6 | Advanced method | DQN in PyTorch, `agents.py` |
 | 7 | Method comparison | Table 1, Figure 1 |
-| 8 | Exploration comparison | Table 2 |
-| 9 | Controlled experiment | Tables 3, 6, 7 (reward, discount, environment difficulty) |
-| 10 | 3+ seeds | All results use seeds 0, 1, 2 |
+| 9 | Controlled experiment | Tables 3, 6, 7 (reward, gamma, strong fatigue) |
+| 10 | 3+ seeds | Seeds 0, 1, 2 everywhere |
 | 11 | Domain metrics | Skip rate, session length, artist entropy, average popularity, repeat rate |
 | 12 | Changed condition | Table 4 (two unseen listener types) |
 | 13 | Failure mode | Section above |
 | 14 | Safety and ethics | README, "Ethics, safety, and limits" |
 | 15 | Reproducible repo | README, `requirements.txt`, fixed seeds |
 
-## Limitations to say out loud
+## Limitations
 
-- The listener is a model we wrote. Skip and fatigue behavior is assumed, not fit to real data (the dataset has no skip labels).
-- Only 3 seeds, so most differences between agents are not statistically solid.
-- The popularity and artist-exposure metrics cannot reveal bias here, because the simulated listener's behavior does not depend on popularity. They are reported but uninformative.
-- The strong-fatigue listener is extreme (about 48% skips, sessions of about 7 tracks), so its returns are small in absolute terms.
-- The catalog is 400 tracks filtered to popularity >= 20, which leans toward popular and newer music.
+- I made up the listener model. The dataset has no skip data, so the skip and fatigue behavior isn't fit to anything real.
+- With only 3 seeds, most of the differences between agents could be noise.
+- The popularity and artist metrics can't show bias here, because the simulated listener ignores popularity.
+- The strong-fatigue listener is extreme. Nearly half the tracks get skipped and sessions last 7 or 8 tracks, so the returns are small.
+- The catalog is 400 tracks with popularity of at least 20, so it leans toward popular, newer music.
 
-## Presentation talking points
+## For the presentation
 
-- Problem: choose the next track so a tired listener stays happy, not just the next skip rate.
-- Why RL: repeating similar music has delayed costs. Greedy "best match" play is worse than random in the simulator.
-- Honest result: the agents did not beat a simple rule when the signal is weak. We measured why (effect of 0.08 standard deviations per session).
-- Positive result: when the signal is stronger, DQN beats the baselines and the oracle reference.
-- What we'd do next: calibrate the listener on real skip data (for example the WSDM Cup 2019 skip dataset), use off-policy evaluation, and test whether the strong-fatigue DQN transfers to unseen listeners.
+- The problem is picking the next song so the listener doesn't get tired of the session.
+- It needs RL because playing similar songs costs you later. Always playing the best match does worse than random.
+- On the default listener the agents didn't reliably beat a simple rule, and the 0.08 standard deviation gap is why.
+- With stronger fatigue, DQN and Q-learning beat the baselines and both oracles.
+- Next I'd fit the listener to real skip data (like the WSDM Cup 2019 dataset), try off-policy evaluation, and test the strong-fatigue agents on new listeners.

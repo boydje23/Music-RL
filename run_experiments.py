@@ -29,8 +29,8 @@ from listening_env import ListeningSessionEnv, LISTENER_TYPES
 
 CSV = "data/data.csv"
 SEEDS = [0, 1, 2]
-TAB_EPISODES = 5000
-DQN_EPISODES = 3000
+TAB_EPISODES = 80000
+DQN_EPISODES = 80000
 EVAL_EPISODES = 500
 QUICK = False
 
@@ -110,7 +110,7 @@ if __name__ == "__main__":
 
     os.makedirs("results", exist_ok=True)
     rows = run_baselines()
-    with Pool(2, initializer=lambda: None) as pool:
+    with Pool(2) as pool:
         for row in pool.imap_unordered(run_job, jobs):
             rows.append(row)
             with open("results/raw.json", "w") as f:
